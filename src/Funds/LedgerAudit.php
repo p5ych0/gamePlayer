@@ -1,0 +1,44 @@
+<?php
+
+declare(strict_types=1);
+
+namespace P5ych0\GamePlayer\Funds;
+
+use DomainException;
+use P5ych0\GamePlayer\Storage\PlayerStore;
+use P5ych0\GamePlayer\Storage\RecordKind;
+
+final readonly class LedgerAudit
+{
+    public function __construct(private PlayerStore $store)
+    {
+    }
+
+    public function rebuild(): array
+    {
+        $entries = array_values($this->store->scan(RecordKind::Journal));
+        usort($entries, static fn (array $left, array $right): int => $left['sequence'] <=> $right['sequence']);
+        $projection = new LedgerProjection();
+        $accounts = [];
+        foreach ($entries as $record) {
+            $entry = JournalEntry::fromArray($record['entry']);
+            if ($record['fingerprint'] !== $entry->fingerprint()) {
+                throw new DomainException('Journal integrity check failed.');
+            }
+            $accounts = $projection->apply($accounts, $entry);
+        }
+        ksort($accounts);
+
+        return $accounts;
+    }
+
+    public function verify(): void
+    {
+        $expected = $this->rebuild();
+        $actual = $this->store->scan(RecordKind::Account);
+        ksort($actual);
+        if ($expected !== $actual) {
+            throw new DomainException('Balance projection differs from the immutable journal.');
+        }
+    }
+}
