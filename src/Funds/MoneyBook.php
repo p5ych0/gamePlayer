@@ -36,6 +36,15 @@ final readonly class MoneyBook
             $keys = array_values(array_unique(array_map(static fn (LedgerLine $line): string => $line->accountKey($entry->asset), $entry->lines)));
             sort($keys, SORT_STRING);
             $this->store->lock(RecordKind::Account, $keys);
+            // Different assets share an owner's cursor. Publish their sequences in commit order.
+            $owners = [];
+            foreach ($entry->lines as $line) {
+                if ($line->player !== null) {
+                    $owners[] = $line->player->value;
+                }
+            }
+            sort($owners, SORT_STRING);
+            $this->store->lock(RecordKind::Profile, array_unique($owners));
             if ($original !== null) {
                 (new UniqueClaim($this->store))->claim('journal-reversal', [$original->value], $entry->fingerprint());
             }

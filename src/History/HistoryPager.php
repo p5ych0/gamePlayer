@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace P5ych0\GamePlayer\History;
 
+use P5ych0\GamePlayer\Storage\RecordKind;
+
 final readonly class HistoryPager
 {
-    public function page(array $records, HistoryQuery $query): HistoryPage
+    public function page(array $records, HistoryQuery $query, RecordKind $kind): HistoryPage
     {
-        $records = array_values(array_filter($records, $query->matches(...)));
+        $records = array_values(array_filter($records, static fn (array $row): bool => $query->matches($row, $kind)));
         usort($records, static fn (array $left, array $right): int =>
-            [$left['timestamp'], $left['sequence']] <=> [$right['timestamp'], $right['sequence']]);
+            HistoryCursor::sortKey($kind, $left['timestamp'], $left['sequence'])
+            <=> HistoryCursor::sortKey($kind, $right['timestamp'], $right['sequence']));
 
         return $this->fromSorted($records, $query);
     }

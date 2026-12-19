@@ -57,12 +57,13 @@ foreach ($players as $index => $player) {
 }
 $settlements = new Settlements($store);
 $result = new MatchSettlement($engine, $matchId, 'finished', time(), $payouts);
-$settlements->settle($result);
-$settlements->settle($result);
 $withdrawal = new TransferRequest(new OperationId('withdraw-100'), $players[0], $assets->whole($chip, 100), $provider->id());
 $funds->withdraw($withdrawal, $provider);
 $worker->dispatch($withdrawal->id);
 $worker->dispatch($withdrawal->id);
+// A delayed worker posts after the withdrawal. Retry the same immutable result.
+$settlements->settle($result);
+$settlements->settle($result);
 (new LedgerAudit($store))->verify();
 fwrite(STDOUT, json_encode(array_map(static fn (PlayerId $player): array => $funds->balance($player, $chip)->toArray(), $players),
     JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT) . "\n");

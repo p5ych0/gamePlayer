@@ -113,7 +113,23 @@ final class MemoryStore implements PlayerStore, Transaction
             }
         }
 
-        return (new HistoryPager())->page($records, $query);
+        return (new HistoryPager())->page($records, $query, $kind);
+    }
+
+    public function hasActiveParticipation(PlayerId $player): bool
+    {
+        foreach ($this->scan(RecordKind::Reserve) as $row) {
+            if ($row['state'] === ReservationState::Active->value && $row['request']['player_id'] === $player->value) {
+                return true;
+            }
+        }
+        foreach ($this->scan(RecordKind::Game) as $row) {
+            if ($row['finish'] === null && $row['start']['player_id'] === $player->value) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function activeReserves(string $engineId, string $matchId, ?ParticipationId $participation): array

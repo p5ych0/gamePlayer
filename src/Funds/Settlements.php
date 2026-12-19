@@ -6,6 +6,8 @@ namespace P5ych0\GamePlayer\Funds;
 
 use DomainException;
 use P5ych0\GamePlayer\Identity\OperationId;
+use P5ych0\GamePlayer\Runtime\Clock;
+use P5ych0\GamePlayer\Runtime\SystemClock;
 use P5ych0\GamePlayer\Storage\PlayerStore;
 use P5ych0\GamePlayer\Storage\RecordKind;
 
@@ -14,7 +16,8 @@ final readonly class Settlements
     private ReserveRepository $reserves;
     private MoneyBook $book;
 
-    public function __construct(private PlayerStore $store, private Assets $assets = new Assets())
+    public function __construct(private PlayerStore $store, private Assets $assets = new Assets(),
+        private Clock $clock = new SystemClock())
     {
         $this->reserves = new ReserveRepository($store);
         $this->book = new MoneyBook($store, $assets);
@@ -50,11 +53,12 @@ final readonly class Settlements
 
     private function lock(MatchSettlement $settlement, string $key): void
     {
-        $accounts = $reserves = [];
+        $accounts = $reserves = $owners = [];
         foreach ($settlement->payouts as $payout) {
             $this->assets->require($payout->initial->asset);
             $accounts[] = (new AccountKey($payout->player, $payout->initial->asset))->value;
             $reserves[] = $payout->reservation->value;
+            $owners[] = $payout->player->value;
         }
         $accounts = array_values(array_unique($accounts));
         sort($accounts, SORT_STRING);
@@ -62,6 +66,8 @@ final readonly class Settlements
         $this->store->lock(RecordKind::Account, $accounts);
         $this->store->lock(RecordKind::Settlement, [$key]);
         $this->store->lock(RecordKind::Reserve, $reserves);
+        sort($owners, SORT_STRING);
+        $this->store->lock(RecordKind::Profile, array_unique($owners));
     }
 
     private function post(MatchSettlement $settlement, string $key): array
@@ -74,10 +80,11 @@ final readonly class Settlements
                 $groups[$asset][] = new LedgerLine($payout->player, Bucket::Available, $payout->returned->units);
             }
         }
+        $postedAt = $this->clock->now();
         $entries = [];
         foreach ($groups as $asset => $lines) {
             $id = new OperationId('settlement-' . hash('sha256', $key . ':' . $asset));
-            $entry = $this->book->post(new JournalEntry($id, new AssetId((string) $asset), 'settlement', $settlement->completedAt, $lines,
+            $entry = $this->book->post(new JournalEntry($id, new AssetId((string) $asset), 'settlement', $postedAt, $lines,
                 ['engine_id' => $settlement->engine->engineId, 'instance_id' => $settlement->engine->instanceId, 'match_id' => $settlement->matchId]));
             $entries[$asset] = $entry->entryId->value;
         }

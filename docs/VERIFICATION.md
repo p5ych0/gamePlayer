@@ -2,9 +2,9 @@
 
 - Verified locally on 2026-12-19 through Docker Compose with a clean container workspace and the local PCOV image.
 - PHP 8.5.11, PHPUnit 13.5.4, PCOV 1.0.12.
-- 57 tests, 265 assertions, 117 PHP files with zero rule violations.
+- 64 tests, 288 assertions, 119 PHP files with zero rule violations.
 - All 20 checker mutation fixtures rejected and clean boundary controls passed.
-- PCOV line coverage reached 94.08% (811/862, rounded from Clover). The local report is `coverage/run-gsr19player2/html/index.html`.
+- PCOV line coverage reached 94.48% (855/905, rounded from Clover). The local report is `coverage/run-gsv19player/html/index.html`.
 - `php examples/funds.php` produced 2790/3010 available CHIP units, no remaining holds, and passed journal reconstruction. These are 1395/1505 whole chips. The provider is a local fake.
 - An actual Octane deployment and the cross-package PostgreSQL integration are not covered by this standalone gate.
 - No migrations, version changes or publication.
@@ -47,3 +47,15 @@ under real Swoole coroutines, including foreign reads/writes and rollback recove
 A separate real Laravel Octane host at `/home/ck/Work/gameOctane` now verifies these
 packages through authenticated HTTP requests and a server restart. See its
 `docs/VERIFICATION.md`. This standalone PCOV gate remains framework-independent.
+
+## Posting order and lifecycle
+
+The working tree based on `3e98a7d` includes `PostingHistoryTest` for a
+correction posted after the clock moved backwards. `FundedHistoryTest`
+verifies a delayed payout and rejects an unrelated hold on the same instance.
+The integration suite adds an intervening withdrawal, rollback and retry.
+A payout reference must belong to the exact settled reservation and asset.
+Closure tests cover active funds, unfinished history and terminal profiles.
+The PostgreSQL suite also checks publication order with independent writers
+for one owner across multiple assets. See the integration project's
+`docs/PLAYER-READS.md` for the index comparison and concurrency evidence.

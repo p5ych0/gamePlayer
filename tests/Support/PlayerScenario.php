@@ -44,7 +44,7 @@ final readonly class PlayerScenario
         $this->book = new MoneyBook($this->store);
         $this->accounts = new Accounts($this->store);
         $this->reserves = new Reservations($this->store, $this->clock);
-        $this->settlements = new Settlements($this->store);
+        $this->settlements = new Settlements($this->store, clock: $this->clock);
         $this->alice = new PlayerId('123');
         $this->bob = new PlayerId('7d1f2f50-590a-40e6-baf1-258fbd0b1969');
         $this->chip = new AssetId('CHIP');

@@ -7,8 +7,10 @@ namespace P5ych0\GamePlayer\History;
 use DomainException;
 use OutOfBoundsException;
 use P5ych0\GamePlayer\Funds\ReservationIndex;
+use P5ych0\GamePlayer\Funds\ReservationState;
 use P5ych0\GamePlayer\Funds\ReserveRepository;
 use P5ych0\GamePlayer\Identity\PlayerId;
+use P5ych0\GamePlayer\Identity\ReservationId;
 use P5ych0\GamePlayer\Profile\PlayerContext;
 use P5ych0\GamePlayer\Profile\ProfileRepository;
 use P5ych0\GamePlayer\Storage\PlayerStore;
@@ -67,16 +69,6 @@ final readonly class GameHistory
         if ($start->buyIn !== null) {
             $this->validatePaidResult($start, $finish);
         }
-        foreach ($finish->ledgerEntries as $id) {
-            $journal = $this->store->read(RecordKind::Journal, $id) ?? throw new DomainException('Unknown game-history ledger reference.');
-            $correlations = $journal['entry']['correlations'];
-            if (!isset($journal['changes'][$start->player->value]) || ($correlations['engine_id'] ?? null) !== $start->engine->engineId
-                || ($correlations['instance_id'] ?? null) !== $start->engine->instanceId
-                || (isset($correlations['match_id']) && $correlations['match_id'] !== $start->matchId)
-            ) {
-                throw new DomainException('The ledger reference belongs to another participation.');
-            }
-        }
     }
 
     private function validateStart(GameStart $start): void
@@ -104,8 +96,10 @@ final readonly class GameHistory
     {
         $settled = $this->store->read(RecordKind::Settlement, $start->engine->matchKey($start->matchId))
             ?? throw new DomainException('Record funded game completion in the same transaction as final settlement.');
-        if ($settled['result']['outcome'] !== $finish->outcome || $settled['result']['completed_at'] !== $finish->finishedAt
-            || !in_array($settled['ledger_entries'][$start->buyIn->asset->value], $finish->ledgerEntries, true)
+        $settlementId = $settled['ledger_entries'][$start->buyIn->asset->value] ?? null;
+        if ($settled['result']['engine'] !== $start->engine->toArray() || $settled['result']['match_id'] !== $start->matchId
+            || $settled['result']['outcome'] !== $finish->outcome || $settled['result']['completed_at'] !== $finish->finishedAt
+            || !in_array($settlementId, $finish->ledgerEntries, true)
         ) {
             throw new DomainException('Game history completion differs from the recorded final settlement.');
         }
@@ -113,11 +107,43 @@ final readonly class GameHistory
             if ($payout['player_id'] === $start->player->value && $payout['participation_id'] === $start->participation->value
                 && $payout['initial'] === $start->buyIn->toArray() && $payout['returned'] === $finish->returned->toArray()
             ) {
+                $this->validateReferences($start, $finish, $payout['reservation_id'], $settlementId);
+
                 return;
             }
         }
 
         throw new DomainException('The game-history payout does not belong to this participation.');
+    }
+
+    private function validateReferences(GameStart $start, GameFinish $finish, string $reservationId, string $settlementId): void
+    {
+        // The original reserve predates activation. Link it through the actual settled reservation.
+        $reserve = (new ReserveRepository($this->store))->get(new ReservationId($reservationId));
+        if ($reserve->state !== ReservationState::Settled || $reserve->matchId !== $start->matchId
+            || $reserve->request->engine->toArray() !== $start->engine->toArray()
+            || $reserve->request->player->value !== $start->player->value
+            || $reserve->request->participation->value !== $start->participation->value
+            || array_diff($finish->ledgerEntries, $reserve->ledgerEntries) !== []
+        ) {
+            throw new DomainException('History can reference only entries from its settled reservation.');
+        }
+        foreach ($finish->ledgerEntries as $id) {
+            $journal = $this->store->read(RecordKind::Journal, $id) ?? throw new DomainException('Unknown game-history ledger reference.');
+            $entry = $journal['entry'];
+            $links = $entry['correlations'];
+            $settlement = $id === $settlementId;
+            if (!isset($journal['changes'][$start->player->value]) || $entry['asset_id'] !== $start->buyIn->asset->value
+                || $entry['type'] !== ($settlement ? 'settlement' : 'reserve')
+                || ($links['engine_id'] ?? null) !== $start->engine->engineId
+                || ($links['instance_id'] ?? null) !== $start->engine->instanceId
+                || ($links['match_id'] ?? null) !== ($settlement ? $start->matchId : null)
+                || (!$settlement && ($links['reservation_id'] ?? null) !== $reservationId)
+                || (!$settlement && ($links['participation_id'] ?? null) !== $start->participation->value)
+            ) {
+                throw new DomainException('The ledger reference belongs to another participation.');
+            }
+        }
     }
 
     public function page(PlayerContext $actor, PlayerId $player, HistoryQuery $query = new HistoryQuery()): HistoryPage

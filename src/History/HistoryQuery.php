@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace P5ych0\GamePlayer\History;
 
 use InvalidArgumentException;
+use P5ych0\GamePlayer\Storage\RecordKind;
 
 final readonly class HistoryQuery
 {
@@ -23,7 +24,7 @@ final readonly class HistoryQuery
             'profile' => $this->profile, 'asset_id' => $this->assetId];
     }
 
-    public function matches(array $row): bool
+    public function matches(array $row, RecordKind $kind): bool
     {
         if ($row['timestamp'] < $this->from || $row['timestamp'] > $this->until) {
             return false;
@@ -34,6 +35,8 @@ final readonly class HistoryQuery
             }
         }
 
-        return $this->after === null || [$row['timestamp'], $row['sequence']] > [$this->after->timestamp, $this->after->sequence];
+        return $this->after === null
+            || HistoryCursor::sortKey($kind, $row['timestamp'], $row['sequence'])
+            > HistoryCursor::sortKey($kind, $this->after->timestamp, $this->after->sequence);
     }
 }

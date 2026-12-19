@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace P5ych0\GamePlayer\Profile;
 
+use DomainException;
 use OutOfBoundsException;
 use P5ych0\GamePlayer\Identity\PlayerId;
 use P5ych0\GamePlayer\Storage\PlayerStore;
@@ -34,6 +35,16 @@ final readonly class ProfileRepository
         $this->store->transaction()->run(function () use ($id, $status): void {
             $this->store->lock(RecordKind::Profile, [$id->value]);
             $profile = $this->get($id);
+            if ($profile->status === $status) {
+                return;
+            }
+            if ($profile->status === ProfileStatus::Closed) {
+                throw new DomainException('A closed profile cannot be reopened.');
+            }
+            // New participation and reserve activation take this same profile lock.
+            if ($status === ProfileStatus::Closed && $this->store->hasActiveParticipation($id)) {
+                throw new DomainException('Complete outstanding games and their settlements before closing a profile.');
+            }
             $this->store->replace(RecordKind::Profile, $id->value, (new PlayerProfile($id, $profile->displayName, $status))->toArray());
         });
     }

@@ -26,8 +26,11 @@ interface PlayerStore
     /** @return array<string, array> */
     public function scan(RecordKind $kind): array;
 
-    /** Return owner projections in ascending timestamp, sequence order. */
+    /** Use HistoryCursor::sortKey order for owner projections and exclusive continuation. */
     public function history(RecordKind $kind, PlayerId $player, HistoryQuery $query): HistoryPage;
+
+    /** Include active reserves, unfinished game history and any other live engine participation. */
+    public function hasActiveParticipation(PlayerId $player): bool;
 
     /** Settlement must see the complete match, including any inconsistent instance IDs. */
     public function activeReserves(string $engineId, string $matchId, ?ParticipationId $participation): array;

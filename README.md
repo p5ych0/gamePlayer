@@ -62,6 +62,17 @@ Blocking prevents new play and transfers; it does not erase holds or stop servic
 settlement and already-started transfer confirmation. A leave action can remain
 available through its declared policy.
 
+Use `Blocked` for a reversible suspension. The host disconnects the player
+and applies the engine's timeout policy. Restore `Active` before allowing
+reconnection. `Closed` is terminal. A repeated close is idempotent. Closure
+is refused while an activated reserve, an unfinished participation or
+another hosted round remains open. The player can be blocked throughout
+settlement. A waiting hold can still be released after closure.
+
+Implement `PlayerStore::hasActiveParticipation` across these sources in the
+same transaction as the profile check. Starting a new participation must
+lock and recheck its profile so closure and admission cannot both succeed.
+
 ## Exact funds and participation
 
 `Amount` has an `AssetId` and nonnegative integer units. `Assets` declares explicit
@@ -150,8 +161,34 @@ Paid history is checked against activation and final settlement. Free games need
 no wallet and produce no zero-value reserves. Neither history contains cards,
 private game snapshots or random keys.
 
-Histories use immutable timestamps and a unique sequence as cursor tie-breaker.
-Use the page's `next` cursor as `HistoryQuery::after` with unchanged filters.
+The two histories use different ordering keys. Use the page's `next` cursor
+as `HistoryQuery::after` with unchanged filters. Keep both integer fields
+and preserve the returned order.
+
+- Balance statements follow journal sequence, then posting timestamp. A
+  deferred settlement samples the injected `Settlements` clock under the
+  account locks. Its posting time can differ from the match's `completedAt`.
+  Clock skew can move a timestamp backwards. The next posting still follows
+  the prior cursor. Inclusive date filters apply to the recorded posting time.
+- Game pages use start time, then sequence. The original completion time and
+  payout fingerprint stay fixed across worker retries. A funded result must
+  reference its actual settlement. The only optional additional entry is the
+  reserve from that same player's settled participation, validated against the
+  match, engine, instance, asset and reservation ID.
+- For a current balance comparison use the latest movement for each asset
+  without restricting operation types. An empty statement has no such row.
+  Pages are live reads. A null cursor means no further row was visible on
+  that read. Refresh to discover subsequently committed movements.
+
+Before allocating journal sequence numbers, writers lock affected accounts
+and then the owner profiles in stable order. This keeps different assets from
+publishing out of order in a combined owner statement. Locks must survive
+nested service calls until the outer transaction ends. Callers grouping
+multiple postings must prelock the full account and profile sets in that order.
+
+`HistoryQuery::matches` and `HistoryPager::page` receive the record kind.
+Use `HistoryCursor::sortKey` for the corresponding comparison and cursor.
+
 All filtering and pagination happen after owner authorization. Storage adapters
 implement `history`, `activeReserves` and `readyTransfers` for targeted reads.
 Use `HistoryProjection` to derive one private row per affected owner and
