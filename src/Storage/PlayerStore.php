@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace P5ych0\GamePlayer\Storage;
 
+use P5ych0\GamePlayer\History\HistoryPage;
+use P5ych0\GamePlayer\History\HistoryQuery;
+use P5ych0\GamePlayer\Identity\ParticipationId;
+use P5ych0\GamePlayer\Identity\PlayerId;
+
 /** Data-only persistence SPI. Domain repositories own decoding and business validation. */
 interface PlayerStore
 {
@@ -20,6 +25,15 @@ interface PlayerStore
 
     /** @return array<string, array> */
     public function scan(RecordKind $kind): array;
+
+    /** Return owner projections in ascending timestamp, sequence order. */
+    public function history(RecordKind $kind, PlayerId $player, HistoryQuery $query): HistoryPage;
+
+    /** Settlement must see the complete match, including any inconsistent instance IDs. */
+    public function activeReserves(string $engineId, string $matchId, ?ParticipationId $participation): array;
+
+    /** @return list<string> Unleased due IDs in ready-time and bytewise ID order. */
+    public function readyTransfers(int $now, int $limit): array;
 
     public function nextSequence(): int;
 }

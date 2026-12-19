@@ -7,6 +7,13 @@ namespace P5ych0\GamePlayer\Storage;
 use Closure;
 use DomainException;
 use OverflowException;
+use P5ych0\GamePlayer\Funds\ReservationState;
+use P5ych0\GamePlayer\History\HistoryPage;
+use P5ych0\GamePlayer\History\HistoryPager;
+use P5ych0\GamePlayer\History\HistoryProjection;
+use P5ych0\GamePlayer\History\HistoryQuery;
+use P5ych0\GamePlayer\Identity\ParticipationId;
+use P5ych0\GamePlayer\Identity\PlayerId;
 use P5ych0\GamePlayer\Support\ScalarData;
 use Throwable;
 
@@ -93,6 +100,41 @@ final class MemoryStore implements PlayerStore, Transaction
         $this->requireOwner();
 
         return array_map(static fn (string $value): array => json_decode($value, true, 64, JSON_THROW_ON_ERROR), $this->records[$kind->value] ?? []);
+    }
+
+    public function history(RecordKind $kind, PlayerId $player, HistoryQuery $query): HistoryPage
+    {
+        $projection = new HistoryProjection();
+        $records = [];
+        foreach ($this->scan($kind) as $record) {
+            $row = $projection->rows($kind, $record)[$player->value] ?? null;
+            if ($row !== null) {
+                $records[] = $row;
+            }
+        }
+
+        return (new HistoryPager())->page($records, $query);
+    }
+
+    public function activeReserves(string $engineId, string $matchId, ?ParticipationId $participation): array
+    {
+        return array_values(array_filter($this->scan(RecordKind::Reserve), static fn (array $row): bool =>
+            $row['state'] === ReservationState::Active->value && $row['match_id'] === $matchId && $row['request']['engine']['engine_id'] === $engineId
+            && ($participation === null || $row['request']['participation_id'] === $participation->value)));
+    }
+
+    public function readyTransfers(int $now, int $limit): array
+    {
+        $ready = [];
+        foreach ($this->scan(RecordKind::Outbox) as $work) {
+            $at = max($work['due_at'], $work['lease_until']);
+            if (!$work['complete'] && $at <= $now) {
+                $ready[] = [$at, $work['operation_id']];
+            }
+        }
+        usort($ready, static fn (array $a, array $b): int => ($a[0] <=> $b[0]) ?: strcmp($a[1], $b[1]));
+
+        return array_column(array_slice($ready, 0, $limit), 1);
     }
 
     public function nextSequence(): int

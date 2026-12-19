@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace P5ych0\GamePlayer\Funds;
 
 use OutOfBoundsException;
+use P5ych0\GamePlayer\Identity\ParticipationId;
 use P5ych0\GamePlayer\Identity\ReservationId;
 use P5ych0\GamePlayer\Storage\PlayerStore;
 use P5ych0\GamePlayer\Storage\RecordKind;
@@ -36,18 +37,10 @@ final readonly class ReserveRepository
         }
     }
 
-    public function activeMatch(EngineReference $engine, string $matchId): array
+    public function activeMatch(EngineReference $engine, string $matchId, ?ParticipationId $participation = null): array
     {
-        $reserves = [];
-        foreach ($this->store->scan(RecordKind::Reserve) as $value) {
-            $reserve = Reservation::fromArray($value);
-            if ($reserve->state === ReservationState::Active && $reserve->matchId === $matchId
-                && $reserve->request->engine->engineId === $engine->engineId
-            ) {
-                $reserves[] = $reserve;
-            }
-        }
+        $rows = $this->store->activeReserves($engine->engineId, $matchId, $participation);
 
-        return $reserves;
+        return array_map(Reservation::fromArray(...), $rows);
     }
 }

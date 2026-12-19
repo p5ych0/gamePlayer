@@ -1,4 +1,4 @@
-[![CI](https://github.com/p5ych0/gamePlayer/actions/workflows/ci.yml/badge.svg)](https://github.com/p5ych0/gamePlayer/actions/workflows/ci.yml) ![Coverage](https://img.shields.io/badge/coverage-93.70%25-brightgreen) ![Tests](https://img.shields.io/badge/tests-45%20passing-brightgreen) ![PHP](https://img.shields.io/badge/PHP-8.5-blue)
+[![CI](https://github.com/p5ych0/gamePlayer/actions/workflows/ci.yml/badge.svg)](https://github.com/p5ych0/gamePlayer/actions/workflows/ci.yml) ![Coverage](https://img.shields.io/badge/coverage-94.06%25-brightgreen) ![Tests](https://img.shields.io/badge/tests-50%20passing-brightgreen) ![PHP](https://img.shields.io/badge/PHP-8.5-blue)
 
 # GamePlayer
 
@@ -90,8 +90,11 @@ ID; changed results conflict. A house bank is a separately reserved house role.
 
 `MoneyBook` appends balanced journal entries, including the external control
 account for top-ups and withdrawals. `LedgerAudit::verify` rebuilds the projection
-from that immutable journal. Corrections append compensating entries; reserved
-funds are corrected through their lifecycle rather than an unsafe direct reversal.
+from that immutable journal. Use `MoneyBook::compensate` for a full reversal.
+The claim on the original posting, the compensating entry and the balance changes
+commit together. Retrying the same correction ID returns the first receipt.
+A different correction ID conflicts. Direct postings cannot use the correction
+type or `correction_of` marker. Reserved funds follow their own lifecycle.
 
 ## Provider boundary and recovery
 
@@ -103,8 +106,11 @@ URLs, closures or live provider objects.
 `PlayerFundsService::topUp` and `withdraw` commit an intent and durable outbox item.
 Withdrawal also moves available funds into its own hold. These methods return a
 receipt and perform no provider I/O. After the **outer** transaction commits, call
-`TransferWorker::dispatch`, or have a worker poll `TransferOutbox::due`. Dispatch
-inside a transaction is rejected. Real provider clients must not retain the
+`TransferWorker::dispatch`, or have a worker poll `TransferOutbox::due`. Polls
+return up to 50 IDs by default. Set a limit from 1 to 1000 and poll again after
+claiming work. Eligibility uses the later of the due time and lease expiry,
+with bytewise ID order for ties. Each claim rechecks eligibility under lock.
+Dispatch inside a transaction is rejected. Real provider clients must not retain the
 current request or player in shared mutable fields.
 
 A timeout means an unknown pending result. An expired delivery lease is recovered
@@ -112,8 +118,10 @@ through the provider's `status` API. Non-idempotent providers are never blindly
 resent. A provider that explicitly guarantees idempotency can retry the same key
 after reconciliation. Confirmation validates direction, player, amount, asset,
 provider, provider reference and authenticated event identity before posting.
-Late contradictory results are recorded for reconciliation without changing a
-completed balance. Verify webhook authentication before constructing a
+Event IDs are deduplicated independently of provider references. A late
+contradiction goes to reconciliation even if another operation owns the supplied
+reference. Only a pending transfer may claim a reference. Verify webhook
+authentication before constructing a
 `VerifiedProviderEvent`.
 
 `tests/Support/ScriptedProvider.php` models success, refusal, pending status,
@@ -132,7 +140,13 @@ no wallet and produce no zero-value reserves. Neither history contains cards,
 private game snapshots or random keys.
 
 Histories use immutable timestamps and a unique sequence as cursor tie-breaker.
-All filtering and pagination happen after owner authorization. `MemoryStore`
+Use the page's `next` cursor as `HistoryQuery::after` with unchanged filters.
+All filtering and pagination happen after owner authorization. Storage adapters
+implement `history`, `activeReserves` and `readyTransfers` for targeted reads.
+Use `HistoryProjection` to derive one private row per affected owner and
+`HistoryPager::fromSorted` for ordered results with one lookahead row.
+Activation checks can narrow the match to one participation. Final settlement
+always reads every active reservation for the engine and match. `MemoryStore`
 detaches records and rejects another Fiber's access to an unfinished transaction;
 it is for local applications and tests. Production adapters implement `PlayerStore`
 and the shared `Transaction` boundary, including locks for absent keys and

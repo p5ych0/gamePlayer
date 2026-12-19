@@ -10,6 +10,7 @@ use P5ych0\GamePlayer\Identity\OperationId;
 use P5ych0\GamePlayer\Profile\ProfileRepository;
 use P5ych0\GamePlayer\Storage\PlayerStore;
 use P5ych0\GamePlayer\Storage\RecordKind;
+use P5ych0\GamePlayer\Storage\UniqueClaim;
 
 final readonly class MoneyBook
 {
@@ -20,12 +21,24 @@ final readonly class MoneyBook
 
     public function post(JournalEntry $entry): LedgerReceipt
     {
+        if ($entry->type === 'correction' || array_key_exists('correction_of', $entry->correlations)) {
+            throw new DomainException('Use compensate to reverse an original posting.');
+        }
+
+        return $this->record($entry);
+    }
+
+    private function record(JournalEntry $entry, ?OperationId $original = null): LedgerReceipt
+    {
         $this->assets->require($entry->asset);
 
-        return $this->store->transaction()->run(function () use ($entry): LedgerReceipt {
+        return $this->store->transaction()->run(function () use ($entry, $original): LedgerReceipt {
             $keys = array_values(array_unique(array_map(static fn (LedgerLine $line): string => $line->accountKey($entry->asset), $entry->lines)));
             sort($keys, SORT_STRING);
             $this->store->lock(RecordKind::Account, $keys);
+            if ($original !== null) {
+                (new UniqueClaim($this->store))->claim('journal-reversal', [$original->value], $entry->fingerprint());
+            }
             $this->store->lock(RecordKind::Journal, [$entry->id->value]);
             $saved = $this->store->read(RecordKind::Journal, $entry->id->value);
             if ($saved !== null) {
@@ -80,6 +93,8 @@ final readonly class MoneyBook
             $lines[] = new LedgerLine($line->player, $line->bucket, -$line->delta);
         }
 
-        return $this->post(new JournalEntry($correction, $entry->asset, 'correction', $timestamp, $lines, ['correction_of' => $original->value]));
+        $reversal = new JournalEntry($correction, $entry->asset, 'correction', $timestamp, $lines, ['correction_of' => $original->value]);
+
+        return $this->record($reversal, $original);
     }
 }

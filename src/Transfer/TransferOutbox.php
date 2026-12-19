@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace P5ych0\GamePlayer\Transfer;
 
 use DomainException;
+use InvalidArgumentException;
 use P5ych0\GamePlayer\Funds\IntegerMath;
 use P5ych0\GamePlayer\Identity\OperationId;
 use P5ych0\GamePlayer\Runtime\Clock;
@@ -60,15 +61,12 @@ final readonly class TransferOutbox
     }
 
     /** Polling returns IDs only, without a provider or profile object in a worker queue. */
-    public function due(): array
+    public function due(int $limit = 50): array
     {
-        $ids = [];
-        foreach ($this->store->scan(RecordKind::Outbox) as $work) {
-            if (!$work['complete'] && $work['due_at'] <= $this->clock->now() && $work['lease_until'] <= $this->clock->now()) {
-                $ids[] = new OperationId($work['operation_id']);
-            }
+        if ($limit < 1 || $limit > 1000) {
+            throw new InvalidArgumentException('A transfer poll requires a batch of 1 to 1000 IDs.');
         }
 
-        return $ids;
+        return array_map(static fn (string $id): OperationId => new OperationId($id), $this->store->readyTransfers($this->clock->now(), $limit));
     }
 }

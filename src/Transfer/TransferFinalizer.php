@@ -47,7 +47,8 @@ final readonly class TransferFinalizer
             ) {
                 throw new DomainException('Provider response correlation does not match the transfer intent.');
             }
-            if (!$this->claim($result, $event)) {
+            $claims = new UniqueClaim($this->store);
+            if ($event !== null && !$claims->claim('provider-event', [$event->providerId, $event->eventId], $result->fingerprint())) {
                 return $operation->receipt();
             }
             if ($operation->status !== TransferStatus::Pending) {
@@ -55,19 +56,12 @@ final readonly class TransferFinalizer
 
                 return $operation->receipt();
             }
+            if ($result->providerRef !== null) {
+                $claims->claim('provider-reference', [$request->providerId, $result->providerRef], $request->fingerprint($result->direction));
+            }
 
             return $this->apply($operation, $result);
         });
-    }
-
-    private function claim(TransferResult $result, ?VerifiedProviderEvent $event): bool
-    {
-        $unique = new UniqueClaim($this->store);
-        if ($result->providerRef !== null) {
-            $unique->claim('provider-reference', [$result->request->providerId, $result->providerRef], $result->request->fingerprint($result->direction));
-        }
-
-        return $event === null || $unique->claim('provider-event', [$event->providerId, $event->eventId], $result->fingerprint());
     }
 
     private function recordLate(TransferOperation $operation, TransferResult $result): void

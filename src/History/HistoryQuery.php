@@ -17,14 +17,18 @@ final readonly class HistoryQuery
         }
     }
 
+    public function filters(): array
+    {
+        return ['type' => $this->type, 'engine_id' => $this->engineId, 'match_id' => $this->matchId,
+            'profile' => $this->profile, 'asset_id' => $this->assetId];
+    }
+
     public function matches(array $row): bool
     {
         if ($row['timestamp'] < $this->from || $row['timestamp'] > $this->until) {
             return false;
         }
-        foreach (['type' => $this->type, 'engine_id' => $this->engineId, 'match_id' => $this->matchId,
-            'profile' => $this->profile, 'asset_id' => $this->assetId] as $field => $value
-        ) {
+        foreach ($this->filters() as $field => $value) {
             if ($value !== null && ($row[$field] ?? null) !== $value) {
                 return false;
             }

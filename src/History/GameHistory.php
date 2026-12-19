@@ -83,7 +83,8 @@ final readonly class GameHistory
         if ($start->buyIn === null) {
             return;
         }
-        foreach ((new ReserveRepository($this->store))->activeMatch($start->engine, $start->matchId) as $reserve) {
+        $reserves = new ReserveRepository($this->store);
+        foreach ($reserves->activeMatch($start->engine, $start->matchId, $start->participation) as $reserve) {
             if ($reserve->request->player->value === $start->player->value
                 && $reserve->request->participation->value === $start->participation->value
                 && $reserve->request->engine->toArray() === $start->engine->toArray()
@@ -119,29 +120,7 @@ final readonly class GameHistory
     public function page(PlayerContext $actor, PlayerId $player, HistoryQuery $query = new HistoryQuery()): HistoryPage
     {
         $actor->requireOwner($player);
-        $records = [];
-        foreach ($this->store->scan(RecordKind::Game) as $record) {
-            if ($record['start']['player_id'] === $player->value) {
-                $records[] = $this->project($record);
-            }
-        }
 
-        return (new HistoryPager())->page($records, $query);
-    }
-
-    private function project(array $record): array
-    {
-        $start = $record['start'];
-        $finish = $record['finish'];
-        $buyIn = $start['buy_in'];
-        $returned = $finish['returned'] ?? null;
-
-        return ['timestamp' => $start['started_at'], 'sequence' => $record['sequence'], 'started_utc' => gmdate('Y-m-d\TH:i:s\Z', $start['started_at']),
-            'finished_utc' => $finish === null ? null : gmdate('Y-m-d\TH:i:s\Z', $finish['finished_at']), 'engine_id' => $start['engine']['engine_id'],
-            'instance_id' => $start['engine']['instance_id'], 'match_id' => $start['match_id'], 'profile' => $start['profile'],
-            'lobby_id' => $start['lobby_id'], 'room_id' => $start['room_id'], 'item_id' => $start['item_id'],
-            'type' => $finish['status'] ?? GameHistoryStatus::Started->value, 'outcome' => $finish['outcome'] ?? null,
-            'scores' => $finish['scores'] ?? [], 'buy_in' => $buyIn, 'returned' => $returned, 'asset_id' => $buyIn['asset_id'] ?? null,
-            'net_units' => $returned === null ? null : $returned['units'] - $buyIn['units'], 'ledger_entries' => $finish['ledger_entries'] ?? []];
+        return $this->store->history(RecordKind::Game, $player, $query);
     }
 }

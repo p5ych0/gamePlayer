@@ -20,7 +20,7 @@ final readonly class UniqueClaim
         $existing = $this->store->read(RecordKind::Unique, $key);
         if ($existing !== null) {
             if ($existing['fingerprint'] !== $fingerprint) {
-                throw new DomainException('A unique external reference or event ID was reused with different terms.');
+                throw new DomainException('A unique claim was reused with different terms in scope '.$scope.'.');
             }
 
             return false;
