@@ -263,3 +263,6 @@ promise atomically with posting; unknown outcomes retain it across restart.
 A known Pending provider status is polled again rather than resubmitted.
 Runtime failures while posting a provider response are recorded for
 reconciliation as `provider-confirmation-failed`, leaving the intent pending.
+
+[LedgerAudit::verify](docs/LEDGER-AUDIT.md) reconciles these promises,
+the issuance ceiling and posted balances in one read-only snapshot.

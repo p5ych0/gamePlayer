@@ -13,6 +13,21 @@ back; callers must reconcile outside their write transaction. MVCC permits ordin
 writers while the audit is reading. MemoryStore keeps the execution owner and
 rejects writes inside its snapshot. Errors do not turn into automatic retries.
 
+In the same snapshot, LedgerAudit::verify sums only pending top-ups per
+asset with checked integer arithmetic. Each capacity must match this sum.
+A missing row is valid only with no promises, and retained zero counters
+are valid. Withdrawals and terminal results never consume credit capacity.
+For every control account the reconstructed issuance plus pending credits
+must fit PHP_INT_MAX. A discrepancy raises DomainException without changing
+accounts, transfers, capacity or provider state. Rebuild still reconstructs
+posted accounts only.
+
+Stores can implement PendingTopUpSource to project one amount per pending
+top-up. Other stores use the transfer scan. The PostgreSQL reader filters
+the original transfer documents in SQL independently of derived status
+columns and returns only the amounts. A full audit still examines transfer
+history and belongs outside the request path.
+
 Settlement identity sorts only the fingerprint's payout list by exact bytewise
 reservation ID. The original result representation and frozen game settlement plan
 remain unchanged. Duplicate payouts remain invalid and every other field remains

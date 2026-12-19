@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace P5ych0\GamePlayer\Funds;
 
 use DomainException;
+use InvalidArgumentException;
 use OverflowException;
+use P5ych0\GamePlayer\Storage\PendingTopUpSource;
 use P5ych0\GamePlayer\Storage\PlayerStore;
 use P5ych0\GamePlayer\Storage\RecordKind;
+use P5ych0\GamePlayer\Transfer\Direction;
+use P5ych0\GamePlayer\Transfer\TransferStatus;
 
 /** Asset-wide headroom preserves every possible redistribution of issued funds. */
 final readonly class CreditCapacity
@@ -41,6 +45,53 @@ final readonly class CreditCapacity
         $control = $accounts[(new AccountKey(null, $asset))->value] ?? null;
         if ($control !== null) {
             $this->check($control['control'], $this->pending($asset));
+        }
+    }
+
+    /** The caller supplies journal-derived accounts from the same read snapshot. */
+    public function verify(array $accounts): void
+    {
+        $totals = [];
+        try {
+            foreach ($this->promises() as $data) {
+                if (!is_array($data)) {
+                    throw new DomainException('Expected an exact pending credit amount.');
+                }
+                $amount = Amount::fromArray($data)->positive();
+                $asset = $amount->asset->value;
+                $totals[$asset] = IntegerMath::add($totals[$asset] ?? 0, $amount->units);
+            }
+            foreach ($accounts as $account) {
+                if ($account['player_id'] === null) {
+                    $this->check($account['control'], $totals[$account['asset_id']] ?? 0);
+                }
+            }
+        } catch (OverflowException | InvalidArgumentException $error) {
+            throw new DomainException('Invalid pending credit or asset issuance during reconciliation.', previous: $error);
+        }
+
+        foreach ($this->store->scan(RecordKind::Capacity) as $asset => $record) {
+            if ($record !== ['pending' => $totals[$asset] ?? 0]) {
+                throw new DomainException('Promised credit differs from pending top-ups for asset ' . $asset . '.');
+            }
+            unset($totals[$asset]);
+        }
+        if ($totals !== []) {
+            throw new DomainException('Missing promised credit for asset ' . array_key_first($totals) . '.');
+        }
+    }
+
+    private function promises(): iterable
+    {
+        if ($this->store instanceof PendingTopUpSource) {
+            yield from $this->store->pendingTopUpAmounts();
+
+            return;
+        }
+        foreach ($this->store->scan(RecordKind::Transfer) as $record) {
+            if ($record['status'] === TransferStatus::Pending->value && $record['direction'] === Direction::TopUp->value) {
+                yield $record['request']['amount'] ?? [];
+            }
         }
     }
 

@@ -41,6 +41,8 @@ final readonly class LedgerAudit
             if ($expected !== $actual) {
                 throw new DomainException('Balance projection differs from the immutable journal.');
             }
+            unset($actual);
+            (new CreditCapacity($this->store))->verify($expected);
         });
     }
 }
