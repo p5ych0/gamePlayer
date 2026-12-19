@@ -9,7 +9,10 @@ use P5ych0\GamePlayer\Funds\Amount;
 use P5ych0\GamePlayer\Funds\AssetDefinition;
 use P5ych0\GamePlayer\Funds\AssetId;
 use P5ych0\GamePlayer\Funds\Assets;
+use P5ych0\GamePlayer\Funds\Bucket;
+use P5ych0\GamePlayer\Funds\JournalEntry;
 use P5ych0\GamePlayer\Funds\LedgerAudit;
+use P5ych0\GamePlayer\Funds\LedgerLine;
 use P5ych0\GamePlayer\Identity\OperationId;
 use P5ych0\GamePlayer\Storage\RecordKind;
 use P5ych0\GamePlayer\Tests\Support\TransferScenario;
@@ -112,6 +115,54 @@ final class PromisedCreditReconciliationTest extends TestCase
         self::assertSame($record, $store->read(RecordKind::Transfer, 'invalid-credit'));
         self::assertSame([], $store->scan(RecordKind::Capacity));
         self::assertSame([], $s->provider->calls);
+    }
+
+    public static function unclassifiable(): array
+    {
+        return [
+            'unknown status' => ['status', 'unknown'],
+            'unknown direction' => ['direction', 'unknown'],
+            'missing status' => ['status', null],
+            'missing direction' => ['direction', null],
+        ];
+    }
+
+    #[DataProvider('unclassifiable')]
+    public function testUnclassifiableTransferFailsAudit(string $key, ?string $value): void
+    {
+        $s = new TransferScenario();
+        $store = $s->players->store;
+        $data = (new TransferOperation($s->request('corrupt', 1), Direction::TopUp))->toArray();
+        if ($value === null) {
+            unset($data[$key]);
+        } else {
+            $data[$key] = $value;
+        }
+        $store->run(static function () use ($store, $data): void {
+            $store->insert(RecordKind::Transfer, 'corrupt', $data);
+        });
+        $this->expectException(DomainException::class);
+        (new LedgerAudit($store))->verify();
+    }
+
+    public function testExcessIssuanceDuringRebuildIsAnAuditDiscrepancy(): void
+    {
+        $s = (new TransferScenario())->players;
+        $s->credit($s->alice, PHP_INT_MAX);
+        $entry = new JournalEntry(new OperationId('excess'), $s->chip, 'top-up', $s->clock->now(), [
+            new LedgerLine(null, Bucket::Control, -2),
+            new LedgerLine($s->bob, Bucket::Available, 2),
+        ]);
+        $s->store->run(static function () use ($s, $entry): void {
+            $s->store->insert(RecordKind::Journal, 'excess', [
+                'sequence' => 2,
+                'entry' => $entry->toArray(),
+                'fingerprint' => $entry->fingerprint(),
+                'changes' => [],
+            ]);
+        });
+        $this->expectException(DomainException::class);
+        (new LedgerAudit($s->store))->verify();
     }
 
     public function testOnlyPendingTopUpsCountAndOneAssetCannotOffsetAnother(): void

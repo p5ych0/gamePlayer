@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace P5ych0\GamePlayer\Funds;
 
 use DomainException;
+use OverflowException;
 use P5ych0\GamePlayer\Storage\PlayerStore;
 use P5ych0\GamePlayer\Storage\RecordKind;
 
@@ -35,7 +36,11 @@ final readonly class LedgerAudit
     public function verify(): void
     {
         $this->store->readSnapshot(function (): void {
-            $expected = $this->rebuild();
+            try {
+                $expected = $this->rebuild();
+            } catch (OverflowException $error) {
+                throw new DomainException('Journal exceeds account capacity during reconciliation.', previous: $error);
+            }
             $actual = $this->store->scan(RecordKind::Account);
             ksort($actual);
             if ($expected !== $actual) {

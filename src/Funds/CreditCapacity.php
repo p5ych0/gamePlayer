@@ -89,7 +89,13 @@ final readonly class CreditCapacity
             return;
         }
         foreach ($this->store->scan(RecordKind::Transfer) as $record) {
-            if ($record['status'] === TransferStatus::Pending->value && $record['direction'] === Direction::TopUp->value) {
+            $status = $record['status'] ?? null;
+            $direction = $record['direction'] ?? null;
+            if (!is_string($status) || !is_string($direction)
+                || TransferStatus::tryFrom($status) === null || Direction::tryFrom($direction) === null) {
+                throw new DomainException('Cannot classify transfer for pending credit reconciliation.');
+            }
+            if ($status === TransferStatus::Pending->value && $direction === Direction::TopUp->value) {
                 yield $record['request']['amount'] ?? [];
             }
         }

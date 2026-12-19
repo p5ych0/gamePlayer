@@ -14,7 +14,10 @@ writers while the audit is reading. MemoryStore keeps the execution owner and
 rejects writes inside its snapshot. Errors do not turn into automatic retries.
 
 In the same snapshot, LedgerAudit::verify sums only pending top-ups per
-asset with checked integer arithmetic. Each capacity must match this sum.
+asset with checked integer arithmetic. Both the scan and SQL projection
+reject missing or unknown transfer statuses and directions. Journal overflow
+during verification also raises DomainException with the arithmetic cause.
+Each capacity must match this sum.
 A missing row is valid only with no promises, and retained zero counters
 are valid. Withdrawals and terminal results never consume credit capacity.
 For every control account the reconstructed issuance plus pending credits
