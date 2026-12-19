@@ -72,6 +72,7 @@ final readonly class Reservations
             ) {
                 throw new DomainException('The hold is not eligible for this new match.');
             }
+            (new ReservationIndex($this->store))->bindMatch($request->engine, $matchId);
             $active = new Reservation($request, ReservationState::Active, $matchId, $reserve->ledgerEntries);
             $this->repository->save($active);
 

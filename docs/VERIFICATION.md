@@ -2,12 +2,36 @@
 
 - Verified locally on 2026-12-19 through Docker Compose with a clean container workspace and the local PCOV image.
 - PHP 8.5.11, PHPUnit 13.5.4, PCOV 1.0.12.
-- 50 tests, 211 assertions, 115 PHP files with zero rule violations.
+- 57 tests, 265 assertions, 117 PHP files with zero rule violations.
 - All 20 checker mutation fixtures rejected and clean boundary controls passed.
-- PCOV line coverage reached 94.06% (807/858, rounded from Clover). The local report is `coverage/run-yaBqCap7/html/index.html`.
+- PCOV line coverage reached 94.08% (811/862, rounded from Clover). The local report is `coverage/run-gsr19player2/html/index.html`.
 - `php examples/funds.php` produced 2790/3010 available CHIP units, no remaining holds, and passed journal reconstruction. These are 1395/1505 whole chips. The provider is a local fake.
 - An actual Octane deployment and the cross-package PostgreSQL integration are not covered by this standalone gate.
 - No migrations, version changes or publication.
+
+## Match ownership and terminal replies
+
+On the original `8b78bfb` checkout, `MatchInstanceBindingTest` activated a
+second instance against an occupied engine/match pair. The regression now
+checks that the second hold remains releasable and the first instance can
+settle and replay. Further cases check concurrent Fiber ownership, rollback,
+distinct engine namespaces and unfunded history across instances.
+
+`TerminalReferenceReplayTest` reproduced a false reconciliation entry on the
+same checkout. It covers direct top-up replies and authenticated withdrawal
+events, including failed withdrawals. Omitted references preserve the pending
+reference. Explicit replacements and changed outcomes still reach reconciliation.
+
+The PostgreSQL integration suite runs `PlayerActivationRaceTest` through
+two independent PHP processes with separate connections at a start barrier.
+They invoke GamePlayer services without placing a lobby item or creating a
+game session. One instance wins, concurrent retries on that instance succeed,
+and settlement plus release restore both available balances. A separate test
+rolls back the outer transaction and retries from the other instance. The
+same harness races two confirmations without a reference, then replays both
+and checks the database digest, single posting and retained reference.
+
+## Related regressions
 
 The reversal and provider-reference cases in `PostingIntegrityTest` both failed
 on the original checkout. The current suite covers replay after a clock change,

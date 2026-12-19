@@ -1,4 +1,4 @@
-[![CI](https://github.com/p5ych0/gamePlayer/actions/workflows/ci.yml/badge.svg)](https://github.com/p5ych0/gamePlayer/actions/workflows/ci.yml) ![Coverage](https://img.shields.io/badge/coverage-94.06%25-brightgreen) ![Tests](https://img.shields.io/badge/tests-50%20passing-brightgreen) ![PHP](https://img.shields.io/badge/PHP-8.5-blue)
+[![CI](https://github.com/p5ych0/gamePlayer/actions/workflows/ci.yml/badge.svg)](https://github.com/p5ych0/gamePlayer/actions/workflows/ci.yml) ![Coverage](https://img.shields.io/badge/coverage-94.08%25-brightgreen) ![Tests](https://img.shields.io/badge/tests-57%20passing-brightgreen) ![PHP](https://img.shields.io/badge/PHP-8.5-blue)
 
 # GamePlayer
 
@@ -77,9 +77,18 @@ methods are for trusted adapters, not request handlers.
 
 `Reservations::reserve` binds money to engine, instance, participation, optional
 seat, role and expiry. Open holds cannot reuse a participation, player role or
-physical seat. `activate` binds a held reserve to a match; active reserves cannot
-expire or be released. Waiting `release` returns the full hold. A released hold
-can be replaced by a newly consented request with a new reservation ID.
+physical seat. Active reserves cannot expire or be released. For a waiting
+participant, `release` returns the full hold. A new request requires fresh
+consent and a new reservation ID.
+
+Allocate each match ID once per engine, across all its instances. Under the
+engine/match settlement lock, the first `activate` binds that pair to the
+instance in the same transaction as the transition from held to active.
+An unfunded game-history start establishes the same binding without a wallet.
+An outer rollback undoes a new binding. Once committed, other participants
+can use that instance and an identical activation can be retried. A conflicting
+instance receives a domain error and its held reserve remains releasable.
+Different engines can reuse a local match ID.
 
 `Settlements::settle` validates every active reservation and all player/house
 contributions together. The final supply of each asset must match its initial
@@ -118,11 +127,13 @@ through the provider's `status` API. Non-idempotent providers are never blindly
 resent. A provider that explicitly guarantees idempotency can retry the same key
 after reconciliation. Confirmation validates direction, player, amount, asset,
 provider, provider reference and authenticated event identity before posting.
-Event IDs are deduplicated independently of provider references. A late
-contradiction goes to reconciliation even if another operation owns the supplied
-reference. Only a pending transfer may claim a reference. Verify webhook
-authentication before constructing a
-`VerifiedProviderEvent`.
+Event IDs are deduplicated independently of provider references. An omitted
+reference preserves the one already recorded. For example, pending with R1
+followed by two successful confirmations without references credits a top-up
+once, keeps R1 and creates no reconciliation entry. A different late status or
+an explicitly different reference goes to reconciliation even if another
+operation owns that reference. Only a pending transfer may claim a reference.
+Verify webhook authentication before constructing a `VerifiedProviderEvent`.
 
 `tests/Support/ScriptedProvider.php` models success, refusal, pending status,
 timeouts before delivery and after remote execution, and repeated responses.

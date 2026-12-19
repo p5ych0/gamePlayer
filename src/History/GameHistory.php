@@ -6,6 +6,7 @@ namespace P5ych0\GamePlayer\History;
 
 use DomainException;
 use OutOfBoundsException;
+use P5ych0\GamePlayer\Funds\ReservationIndex;
 use P5ych0\GamePlayer\Funds\ReserveRepository;
 use P5ych0\GamePlayer\Identity\PlayerId;
 use P5ych0\GamePlayer\Profile\PlayerContext;
@@ -22,6 +23,7 @@ final readonly class GameHistory
     public function start(GameStart $start): void
     {
         $this->store->transaction()->run(function () use ($start): void {
+            $this->store->lock(RecordKind::Profile, [$start->player->value]);
             $this->store->lock(RecordKind::Game, [$start->key()]);
             $existing = $this->store->read(RecordKind::Game, $start->key());
             if ($existing !== null) {
@@ -31,7 +33,6 @@ final readonly class GameHistory
 
                 return;
             }
-            $this->store->lock(RecordKind::Profile, [$start->player->value]);
             (new ProfileRepository($this->store))->get($start->player)->requireActive();
             $this->validateStart($start);
             $this->store->insert(RecordKind::Game, $start->key(), ['sequence' => $this->store->nextSequence(), 'start' => $start->toArray(), 'finish' => null]);
@@ -81,6 +82,8 @@ final readonly class GameHistory
     private function validateStart(GameStart $start): void
     {
         if ($start->buyIn === null) {
+            (new ReservationIndex($this->store))->bindMatch($start->engine, $start->matchId);
+
             return;
         }
         $reserves = new ReserveRepository($this->store);

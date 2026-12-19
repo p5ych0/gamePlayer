@@ -66,7 +66,8 @@ final readonly class TransferFinalizer
 
     private function recordLate(TransferOperation $operation, TransferResult $result): void
     {
-        if ($operation->status !== $result->status || $operation->providerRef !== $result->providerRef) {
+        $referenceChanged = $result->providerRef !== null && $operation->providerRef !== $result->providerRef;
+        if ($operation->status !== $result->status || $referenceChanged) {
             $this->log->append($operation->request->id, 'contradictory-late-result',
                 ['recorded' => $operation->status->value, 'received' => $result->status->value, 'provider_ref' => $result->providerRef], true);
         }

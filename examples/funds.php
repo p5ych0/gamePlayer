@@ -39,6 +39,8 @@ $assets = new Assets();
 $chip = new AssetId('CHIP');
 $reserves = new Reservations($store);
 $engine = new EngineReference('demo-engine', 'demo-instance');
+// Allocate match IDs across the entire engine, even if several instances run in parallel.
+$matchId = 'demo-match';
 $players = [new PlayerId('123'), new PlayerId('456')];
 $payouts = [];
 foreach ($players as $index => $player) {
@@ -49,12 +51,12 @@ foreach ($players as $index => $player) {
     $request = new PlayRequest(new ReservationId('reserve-' . $index), $player, $engine, new ParticipationId('participation-' . $index),
         (string) ($index + 1), $assets->whole($chip, 600), time() + 600);
     $reserves->reserve($request);
-    $reserves->activate($request, 'demo-match');
+    $reserves->activate($request, $matchId);
     // A real engine supplies these final balances; they are fixed example inputs here.
     $payouts[] = new Payout($request->id, $player, $request->participation, $request->amount, new Amount($chip, [1190, 1210][$index]));
 }
 $settlements = new Settlements($store);
-$result = new MatchSettlement($engine, 'demo-match', 'finished', time(), $payouts);
+$result = new MatchSettlement($engine, $matchId, 'finished', time(), $payouts);
 $settlements->settle($result);
 $settlements->settle($result);
 $withdrawal = new TransferRequest(new OperationId('withdraw-100'), $players[0], $assets->whole($chip, 100), $provider->id());

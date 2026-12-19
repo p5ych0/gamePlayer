@@ -8,12 +8,18 @@ use DomainException;
 use P5ych0\GamePlayer\Identity\ReservationId;
 use P5ych0\GamePlayer\Storage\PlayerStore;
 use P5ych0\GamePlayer\Storage\RecordKind;
+use P5ych0\GamePlayer\Storage\UniqueClaim;
 
-/** Prevents a second live hold for the same participation, player role or physical seat. */
+/** Match ownership is permanent. Seat and participation claims last only while open. */
 final readonly class ReservationIndex
 {
     public function __construct(private PlayerStore $store)
     {
+    }
+
+    public function bindMatch(EngineReference $engine, string $matchId): void
+    {
+        (new UniqueClaim($this->store))->claim('match-instance', [$engine->engineId, $matchId], $engine->instanceId);
     }
 
     public function claim(PlayRequest $request): void
