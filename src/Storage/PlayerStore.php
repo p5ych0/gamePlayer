@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace P5ych0\GamePlayer\Storage;
 
+use Closure;
 use P5ych0\GamePlayer\History\HistoryPage;
 use P5ych0\GamePlayer\History\HistoryQuery;
 use P5ych0\GamePlayer\Identity\ParticipationId;
@@ -13,6 +14,9 @@ use P5ych0\GamePlayer\Identity\PlayerId;
 interface PlayerStore
 {
     public function transaction(): Transaction;
+
+    /** Run reads against one consistent snapshot; implementations reject unsafe nesting. */
+    public function readSnapshot(Closure $operation): mixed;
 
     /** Locks include absent keys and last until the outer transaction ends. */
     public function lock(RecordKind $kind, array $keys): void;

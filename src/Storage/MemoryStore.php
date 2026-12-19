@@ -24,11 +24,24 @@ final class MemoryStore implements PlayerStore, Transaction
     private array $records = [];
     private int $sequence = 0;
     private int $depth = 0;
+    private int $readOnly = 0;
     private ?string $owner = null;
 
     public function transaction(): self
     {
         return $this;
+    }
+
+    public function readSnapshot(Closure $operation): mixed
+    {
+        return $this->run(function () use ($operation): mixed {
+            ++$this->readOnly;
+            try {
+                return $operation();
+            } finally {
+                --$this->readOnly;
+            }
+        });
     }
 
     public function active(): bool
@@ -38,7 +51,7 @@ final class MemoryStore implements PlayerStore, Transaction
 
     private function requireOwner(bool $write = false): void
     {
-        if (($this->active() && (new ExecutionOwner())->current() !== $this->owner) || ($write && !$this->active())) {
+        if (($this->active() && (new ExecutionOwner())->current() !== $this->owner) || ($write && (!$this->active() || $this->readOnly > 0))) {
             throw new DomainException('A write needs its own active transaction; another coroutine cannot access it.');
         }
     }

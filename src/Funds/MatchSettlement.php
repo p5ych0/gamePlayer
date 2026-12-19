@@ -53,6 +53,9 @@ final readonly class MatchSettlement
 
     public function fingerprint(): string
     {
-        return hash('sha256', json_encode($this->toArray(), JSON_THROW_ON_ERROR));
+        $value = $this->toArray();
+        usort($value['payouts'], static fn (array $left, array $right): int => strcmp($left['reservation_id'], $right['reservation_id']));
+
+        return hash('sha256', json_encode($value, JSON_THROW_ON_ERROR));
     }
 }

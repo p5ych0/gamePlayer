@@ -30,6 +30,7 @@ final readonly class HistoryProjection
 
         return ['timestamp' => $entry['timestamp'], 'utc' => gmdate('Y-m-d\TH:i:s\Z', $entry['timestamp']),
             'sequence' => $journal['sequence'], 'type' => $entry['type'], 'entry_id' => $entry['id'], 'asset_id' => $entry['asset_id'],
+            'correction_of' => $entry['correlations']['correction_of'] ?? null,
             'amount' => $change['amount'], 'deltas' => $change['deltas'], 'balance' => $change['balance'],
             'operation_id' => $entry['correlations']['operation_id'] ?? null, 'reservation_id' => $entry['correlations']['reservation_id'] ?? null,
             'engine_id' => $entry['correlations']['engine_id'] ?? null, 'match_id' => $entry['correlations']['match_id'] ?? null];

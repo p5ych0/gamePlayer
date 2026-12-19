@@ -56,6 +56,8 @@ final readonly class TransferWorker
             $this->finalizer->confirm($result);
         } catch (DomainException) {
             return 'provider-response-rejected';
+        } catch (RuntimeException) {
+            return 'provider-confirmation-failed';
         }
 
         return null;
@@ -69,10 +71,7 @@ final readonly class TransferWorker
             return $this->send($provider, $operation);
         }
         try {
-            $result = $this->correlated($operation, $provider->status($operation->request->id));
-            if ($result->status !== TransferStatus::Pending || !$provider->idempotent()) {
-                return $result;
-            }
+            return $this->correlated($operation, $provider->status($operation->request->id));
         } catch (UnknownTransfer $error) {
             if (!$provider->idempotent()) {
                 throw $error;

@@ -77,6 +77,7 @@ final readonly class MoneyBook
             }
         }
         $after = $this->projection->apply($before, $entry);
+        (new CreditCapacity($this->store))->checkPosting($entry->asset, $after);
         foreach ($after as $key => $row) {
             if (isset($before[$key])) {
                 $this->store->replace(RecordKind::Account, $key, $row);

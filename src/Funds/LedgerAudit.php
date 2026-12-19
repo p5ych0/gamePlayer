@@ -25,7 +25,7 @@ final readonly class LedgerAudit
             if ($record['fingerprint'] !== $entry->fingerprint()) {
                 throw new DomainException('Journal integrity check failed.');
             }
-            $accounts = $projection->apply($accounts, $entry);
+            $projection->applyInPlace($accounts, $entry);
         }
         ksort($accounts);
 
@@ -34,11 +34,13 @@ final readonly class LedgerAudit
 
     public function verify(): void
     {
-        $expected = $this->rebuild();
-        $actual = $this->store->scan(RecordKind::Account);
-        ksort($actual);
-        if ($expected !== $actual) {
-            throw new DomainException('Balance projection differs from the immutable journal.');
-        }
+        $this->store->readSnapshot(function (): void {
+            $expected = $this->rebuild();
+            $actual = $this->store->scan(RecordKind::Account);
+            ksort($actual);
+            if ($expected !== $actual) {
+                throw new DomainException('Balance projection differs from the immutable journal.');
+            }
+        });
     }
 }

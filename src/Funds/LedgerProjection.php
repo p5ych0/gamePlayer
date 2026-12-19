@@ -16,23 +16,33 @@ final readonly class LedgerProjection
 
     public function apply(array $accounts, JournalEntry $entry): array
     {
+        $this->applyInPlace($accounts, $entry);
+
+        return $accounts;
+    }
+
+    /** Rebuild owns this array exclusively; mutate only after validating the complete posting. */
+    public function applyInPlace(array &$accounts, JournalEntry $entry): void
+    {
+        $touched = [];
         foreach ($entry->lines as $line) {
             $key = $line->accountKey($entry->asset);
-            $row = $accounts[$key] ?? $this->initial($line, $entry->asset);
+            $row = $touched[$key] ?? $accounts[$key] ?? $this->initial($line, $entry->asset);
             if ($row['player_id'] !== $line->player?->value || $row['asset_id'] !== $entry->asset->value) {
                 throw new DomainException('A journal line targets another account.');
             }
             $row[$line->bucket->value] = IntegerMath::add($row[$line->bucket->value], $line->delta);
-            $accounts[$key] = $row;
+            $touched[$key] = $row;
         }
-        foreach ($accounts as $row) {
+        foreach ($touched as $row) {
             if ($row['available'] < 0 || $row['reserved_play'] < 0 || $row['reserved_withdrawal'] < 0) {
                 throw new DomainException('Insufficient available or reserved funds.');
             }
             new Balance($entry->asset, $row['available'], $row['reserved_play'], $row['reserved_withdrawal']);
         }
-
-        return $accounts;
+        foreach ($touched as $key => $row) {
+            $accounts[$key] = $row;
+        }
     }
 
     public function changes(array $before, array $after, JournalEntry $entry): array

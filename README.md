@@ -249,3 +249,17 @@ Memory adapters identify transaction owners by process, Swoole coroutine and PHP
 Fiber. They reject cross-owner reads, writes and nested operations while a
 transaction is active. Continue to construct adapters per request or job; this
 defensive guard does not make a shared mutable Octane singleton appropriate.
+
+### Pending credit capacity
+
+Before accepting a new top-up, the service reserves asset-wide integer headroom
+under the control-account lock. Issued funds plus all pending top-ups must fit
+`PHP_INT_MAX`. This deliberately excludes the extra negative control-account
+unit at `PHP_INT_MIN`: issued funds must remain redistributable to one owner.
+Pending funds are not spendable. Every issuance through the journal observes
+this limit, including direct credits and corrections; game redistributions and
+reserve refunds do not consume new headroom. A terminal result releases its
+promise atomically with posting; unknown outcomes retain it across restart.
+A known Pending provider status is polled again rather than resubmitted.
+Runtime failures while posting a provider response are recorded for
+reconciliation as `provider-confirmation-failed`, leaving the intent pending.

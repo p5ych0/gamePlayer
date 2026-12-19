@@ -9,6 +9,7 @@ use P5ych0\GamePlayer\Funds\Accounts;
 use P5ych0\GamePlayer\Funds\AssetId;
 use P5ych0\GamePlayer\Funds\Assets;
 use P5ych0\GamePlayer\Funds\Balance;
+use P5ych0\GamePlayer\Funds\CreditCapacity;
 use P5ych0\GamePlayer\Funds\MoneyBook;
 use P5ych0\GamePlayer\Identity\PlayerId;
 use P5ych0\GamePlayer\Profile\ProfileRepository;
@@ -73,6 +74,9 @@ final readonly class PlayerFundsService implements PlayerFunds
             }
             $this->store->lock(RecordKind::Profile, [$request->player->value]);
             (new ProfileRepository($this->store))->get($request->player)->requireActive();
+            if ($direction === Direction::TopUp) {
+                (new CreditCapacity($this->store))->reserve($request->amount);
+            }
             $entries = $direction === Direction::Withdrawal ? [$this->postings->hold($request)->entryId->value] : [];
             $operation = new TransferOperation($request, $direction, ledgerEntries: $entries);
             $this->operations->save($operation, true);

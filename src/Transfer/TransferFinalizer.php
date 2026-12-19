@@ -7,6 +7,7 @@ namespace P5ych0\GamePlayer\Transfer;
 use DomainException;
 use P5ych0\GamePlayer\Funds\Accounts;
 use P5ych0\GamePlayer\Funds\Assets;
+use P5ych0\GamePlayer\Funds\CreditCapacity;
 use P5ych0\GamePlayer\Funds\MoneyBook;
 use P5ych0\GamePlayer\Runtime\Clock;
 use P5ych0\GamePlayer\Runtime\SystemClock;
@@ -75,6 +76,9 @@ final readonly class TransferFinalizer
 
     private function apply(TransferOperation $operation, TransferResult $result): OperationReceipt
     {
+        if ($result->direction === Direction::TopUp && $result->status !== TransferStatus::Pending) {
+            (new CreditCapacity($this->store))->release($result->request->amount);
+        }
         $entry = $this->postings->finish($result);
         $entries = $operation->ledgerEntries;
         if ($entry !== null) {
