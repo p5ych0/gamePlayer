@@ -14,6 +14,10 @@ use P5ych0\GamePlayer\Storage\RecordKind;
 
 final readonly class TransferOutbox
 {
+    private const int LEASE_SECONDS = 120;
+    private const int POLL_SECONDS = 30;
+    private const array RETRY_SECONDS = [30, 30, 60, 120, 240, 480, 900];
+
     public function __construct(private PlayerStore $store, private Clock $clock)
     {
     }
@@ -32,7 +36,7 @@ final readonly class TransferOutbox
             }
             $work['attempts'] = IntegerMath::add($work['attempts'], 1);
             $work['lease_token'] = bin2hex(random_bytes(16));
-            $work['lease_until'] = IntegerMath::add($this->clock->now(), 120);
+            $work['lease_until'] = IntegerMath::add($this->clock->now(), self::LEASE_SECONDS);
             $this->store->replace(RecordKind::Outbox, $id->value, $work);
             (new TransferLog($this->store, $this->clock))->append($id, $work['attempts'] === 1 ? 'dispatching' : 'reconciling', ['attempt' => $work['attempts']]);
 
@@ -52,7 +56,8 @@ final readonly class TransferOutbox
             }
             $work['lease_token'] = null;
             $work['lease_until'] = 0;
-            $work['due_at'] = IntegerMath::add($this->clock->now(), 30);
+            $delay = $problem === null ? self::POLL_SECONDS : self::RETRY_SECONDS[min($lease->attempt, count(self::RETRY_SECONDS)) - 1];
+            $work['due_at'] = IntegerMath::add($this->clock->now(), $delay);
             $this->store->replace(RecordKind::Outbox, $id->value, $work);
             if ($problem !== null) {
                 (new TransferLog($this->store, $this->clock))->append($id, $problem, ['attempt' => $lease->attempt], true);

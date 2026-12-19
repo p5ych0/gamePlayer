@@ -15,6 +15,7 @@ use P5ych0\GamePlayer\History\HistoryQuery;
 use P5ych0\GamePlayer\Identity\ParticipationId;
 use P5ych0\GamePlayer\Identity\PlayerId;
 use P5ych0\GamePlayer\Support\ScalarData;
+use P5ych0\GamePlayer\Transfer\TransferStatus;
 use Throwable;
 
 /** Per-application in-memory adapter; no globals and no distributed locking claim. */
@@ -130,6 +131,23 @@ final class MemoryStore implements PlayerStore, Transaction
         }
 
         return false;
+    }
+
+    public function hasPendingTransfer(PlayerId $player): bool
+    {
+        foreach ($this->scan(RecordKind::Transfer) as $row) {
+            if ($row['request']['player_id'] === $player->value && $row['status'] === TransferStatus::Pending->value) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function accountsOf(PlayerId $player): array
+    {
+        return array_values(array_filter($this->scan(RecordKind::Account),
+            static fn (array $row): bool => $row['player_id'] === $player->value));
     }
 
     public function activeReserves(string $engineId, string $matchId, ?ParticipationId $participation): array

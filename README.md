@@ -64,14 +64,38 @@ available through its declared policy.
 
 Use `Blocked` for a reversible suspension. The host disconnects the player
 and applies the engine's timeout policy. Restore `Active` before allowing
-reconnection. `Closed` is terminal. A repeated close is idempotent. Closure
-is refused while an activated reserve, an unfinished participation or
-another hosted round remains open. The player can be blocked throughout
-settlement. A waiting hold can still be released after closure.
+reconnection. The player can remain blocked throughout settlement.
+Only a verified host administrator changes profile status.
 
-Implement `PlayerStore::hasActiveParticipation` across these sources in the
-same transaction as the profile check. Starting a new participation must
-lock and recheck its profile so closure and admission cannot both succeed.
+| Current status | Requested status | Outcome |
+| --- | --- | --- |
+| Any | Same status | Idempotent success |
+| Active | Blocked | Suspend new play and transfer intents, preserve existing obligations |
+| Blocked | Active | Permit new authorized actions and explicit withdrawals again |
+| Active or Blocked | Closed | Check every condition below under the profile lock |
+| Closed | Active or Blocked | Reject permanently |
+
+Closure requires completed participation, no waiting or active holds,
+no pending top-ups or withdrawals and no remaining withdrawable funds.
+Release waiting holds or settle started games under the host rules first.
+If a late deposit or refused withdrawal leaves a balance, the host must
+restore authorized access and obtain a separate withdrawal instruction.
+Closure creates no posting, payout or transfer. Failed checks preserve the
+previous status. A host may retry after resolution or restart. A committed
+close freezes further postings, including corrections, and keeps existing
+receipts, journals, histories and balances intact.
+
+Assets are withdrawable by default. The host may designate points for
+read-only retention using `new AssetDefinition(new AssetId('POINT'), 1, withdrawable: false)`.
+Supply the same trusted `Assets` definition to the profile repository and
+all accounting services. A nonzero balance in an unknown asset prevents
+closure. Nonwithdrawable assets reject withdrawal intents even while active.
+
+Implement `PlayerStore::hasActiveParticipation`, `hasPendingTransfer` and
+`accountsOf` in the profile transaction. Include all hosted rounds and any
+obligations of a sole operator in the host guard. Admissions, transfer intents
+and postings must lock and recheck the profile. Closure reads the committed
+owner rows under that lock without taking additional account locks.
 
 ## Exact funds and participation
 
@@ -133,7 +157,22 @@ with bytewise ID order for ties. Each claim rechecks eligibility under lock.
 Dispatch inside a transaction is rejected. Real provider clients must not retain the
 current request or player in shared mutable fields.
 
-A timeout means an unknown pending result. An expired delivery lease is recovered
+Validate request and provider limits before creating an intent. Operation
+IDs and optional provider references accept 1 to 128 UTF-8 bytes, with no
+outer whitespace or ASCII control characters. Each provider must derive a
+stable reference within that limit from the full ID.
+
+The outbox records `provider-unavailable` for a `ProviderUnavailable`
+exception, `provider-response-rejected` for invalid results or correlation
+failures and `provider-outcome-unknown` for an ambiguous transport outcome.
+All three keep the intent pending. Only a confirmed refusal releases a
+withdrawal hold. A valid pending reply schedules another poll in 30 seconds.
+On delivery errors the delay by attempt number is 30, 30, 60, 120, 240,
+480 and then 900 seconds. Monitor unresolved work and investigate persistent
+validation failures. Unexpected local failures propagate to the host and
+the 120-second delivery lease provides recovery after a crash.
+
+An expired delivery lease is recovered
 through the provider's `status` API. Non-idempotent providers are never blindly
 resent. A provider that explicitly guarantees idempotency can retry the same key
 after reconciliation. Confirmation validates direction, player, amount, asset,

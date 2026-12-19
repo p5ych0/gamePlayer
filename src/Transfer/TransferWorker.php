@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace P5ych0\GamePlayer\Transfer;
 
 use DomainException;
+use InvalidArgumentException;
 use P5ych0\GamePlayer\Funds\Assets;
 use P5ych0\GamePlayer\Identity\OperationId;
 use P5ych0\GamePlayer\Runtime\Clock;
 use P5ych0\GamePlayer\Runtime\SystemClock;
 use P5ych0\GamePlayer\Storage\PlayerStore;
-use Throwable;
+use RuntimeException;
 
 final readonly class TransferWorker
 {
@@ -33,19 +34,31 @@ final readonly class TransferWorker
         if ($lease === null) {
             return (new TransferRepository($this->store))->get($id)->receipt();
         }
-        $problem = null;
-        try {
-            $result = $this->deliver($lease);
-            $this->finalizer->confirm($result);
-        } catch (DomainException) {
-            $problem = 'provider-response-rejected';
-        } catch (Throwable) {
-            // A transport failure is an unknown outcome, never an automatic refusal.
-            $problem = 'provider-outcome-unknown';
-        }
+        $problem = $this->process($lease);
         $this->outbox->release($lease, $problem);
 
         return (new TransferRepository($this->store))->get($id)->receipt();
+    }
+
+    private function process(DeliveryLease $lease): ?string
+    {
+        try {
+            $result = $this->deliver($lease);
+        } catch (ProviderUnavailable) {
+            return 'provider-unavailable';
+        } catch (DomainException | InvalidArgumentException) {
+            return 'provider-response-rejected';
+        } catch (RuntimeException) {
+            // A transport failure is an unknown outcome, never an automatic refusal.
+            return 'provider-outcome-unknown';
+        }
+        try {
+            $this->finalizer->confirm($result);
+        } catch (DomainException) {
+            return 'provider-response-rejected';
+        }
+
+        return null;
     }
 
     private function deliver(DeliveryLease $lease): TransferResult

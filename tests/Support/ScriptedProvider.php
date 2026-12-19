@@ -9,6 +9,7 @@ use LogicException;
 use P5ych0\GamePlayer\Identity\OperationId;
 use P5ych0\GamePlayer\Storage\PlayerStore;
 use P5ych0\GamePlayer\Transfer\Direction;
+use P5ych0\GamePlayer\Transfer\ProviderUnavailable;
 use P5ych0\GamePlayer\Transfer\TopUpProvider;
 use P5ych0\GamePlayer\Transfer\TransferRequest;
 use P5ych0\GamePlayer\Transfer\TransferResult;
@@ -64,6 +65,9 @@ final class ScriptedProvider implements TopUpProvider, WithdrawalProvider
         if ($this->behavior === 'timeout-before') {
             throw new RuntimeException('Connection lost before delivery.');
         }
+        if ($this->behavior === 'unavailable') {
+            throw new ProviderUnavailable('Service unavailable.');
+        }
         $status = match ($this->behavior) {
             'failure' => TransferStatus::Failed,
             'pending' => TransferStatus::Pending,
@@ -76,6 +80,9 @@ final class ScriptedProvider implements TopUpProvider, WithdrawalProvider
         }
         if ($this->behavior === 'timeout-after') {
             throw new RuntimeException('Response lost after execution.');
+        }
+        if ($this->behavior === 'malformed-after') {
+            return new TransferResult($request, $direction, $status, str_repeat('x', 129));
         }
 
         return $result;

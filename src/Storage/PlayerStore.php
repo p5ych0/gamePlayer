@@ -32,6 +32,11 @@ interface PlayerStore
     /** Include active reserves, unfinished game history and any other live engine participation. */
     public function hasActiveParticipation(PlayerId $player): bool;
 
+    public function hasPendingTransfer(PlayerId $player): bool;
+
+    /** @return list<array> All account rows of this owner across assets. */
+    public function accountsOf(PlayerId $player): array;
+
     /** Settlement must see the complete match, including any inconsistent instance IDs. */
     public function activeReserves(string $engineId, string $matchId, ?ParticipationId $participation): array;
 

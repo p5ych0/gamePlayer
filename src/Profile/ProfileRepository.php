@@ -6,13 +6,15 @@ namespace P5ych0\GamePlayer\Profile;
 
 use DomainException;
 use OutOfBoundsException;
+use P5ych0\GamePlayer\Funds\AssetId;
+use P5ych0\GamePlayer\Funds\Assets;
 use P5ych0\GamePlayer\Identity\PlayerId;
 use P5ych0\GamePlayer\Storage\PlayerStore;
 use P5ych0\GamePlayer\Storage\RecordKind;
 
 final readonly class ProfileRepository
 {
-    public function __construct(private PlayerStore $store)
+    public function __construct(private PlayerStore $store, private Assets $assets = new Assets())
     {
     }
 
@@ -41,11 +43,29 @@ final readonly class ProfileRepository
             if ($profile->status === ProfileStatus::Closed) {
                 throw new DomainException('A closed profile cannot be reopened.');
             }
-            // New participation and reserve activation take this same profile lock.
-            if ($status === ProfileStatus::Closed && $this->store->hasActiveParticipation($id)) {
-                throw new DomainException('Complete outstanding games and their settlements before closing a profile.');
+            if ($status === ProfileStatus::Closed) {
+                $this->requireSettled($id);
             }
             $this->store->replace(RecordKind::Profile, $id->value, (new PlayerProfile($id, $profile->displayName, $status))->toArray());
         });
+    }
+
+    /** All admissions, transfer intents and postings take this same profile lock. */
+    private function requireSettled(PlayerId $id): void
+    {
+        if ($this->store->hasActiveParticipation($id)) {
+            throw new DomainException('Complete outstanding games and their settlements before closing a profile.');
+        }
+        if ($this->store->hasPendingTransfer($id)) {
+            throw new DomainException('Resolve pending transfers before closing a profile.');
+        }
+        foreach ($this->store->accountsOf($id) as $account) {
+            if ($account['reserved_play'] !== 0 || $account['reserved_withdrawal'] !== 0) {
+                throw new DomainException('Resolve all holds before closing a profile.');
+            }
+            if ($account['available'] !== 0 && !$this->assets->canArchive(new AssetId($account['asset_id']))) {
+                throw new DomainException('Settle each withdrawable balance before closing a profile.');
+            }
+        }
     }
 }

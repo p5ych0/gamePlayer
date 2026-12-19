@@ -8,6 +8,7 @@ use DomainException;
 use OutOfBoundsException;
 use P5ych0\GamePlayer\Identity\OperationId;
 use P5ych0\GamePlayer\Profile\ProfileRepository;
+use P5ych0\GamePlayer\Profile\ProfileStatus;
 use P5ych0\GamePlayer\Storage\PlayerStore;
 use P5ych0\GamePlayer\Storage\RecordKind;
 use P5ych0\GamePlayer\Storage\UniqueClaim;
@@ -66,8 +67,8 @@ final readonly class MoneyBook
     {
         $before = [];
         foreach ($entry->lines as $line) {
-            if ($line->player !== null) {
-                (new ProfileRepository($this->store))->get($line->player);
+            if ($line->player !== null && (new ProfileRepository($this->store))->get($line->player)->status === ProfileStatus::Closed) {
+                throw new DomainException('A closed account cannot receive new postings.');
             }
             $key = $line->accountKey($entry->asset);
             $row = $this->store->read(RecordKind::Account, $key);

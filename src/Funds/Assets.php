@@ -29,6 +29,12 @@ final readonly class Assets
         return $this->definitions[$asset->value] ?? throw new InvalidArgumentException('Unsupported asset.');
     }
 
+    /** An unknown asset must never be silently archived. */
+    public function canArchive(AssetId $asset): bool
+    {
+        return ($this->definitions[$asset->value] ?? null)?->withdrawable === false;
+    }
+
     public function whole(AssetId $asset, int $whole): Amount
     {
         $precision = $this->require($asset)->unitsPerWhole;

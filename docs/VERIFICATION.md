@@ -2,9 +2,9 @@
 
 - Verified locally on 2026-12-19 through Docker Compose with a clean container workspace and the local PCOV image.
 - PHP 8.5.11, PHPUnit 13.5.4, PCOV 1.0.12.
-- 64 tests, 288 assertions, 119 PHP files with zero rule violations.
+- 69 tests, 340 assertions, 121 PHP files with zero rule violations.
 - All 20 checker mutation fixtures rejected and clean boundary controls passed.
-- PCOV line coverage reached 94.48% (855/905, rounded from Clover). The local report is `coverage/run-gsv19player/html/index.html`.
+- PCOV line coverage reached 94.62% (879/929, rounded from Clover). The local report is `coverage/run-gss19player/html/index.html`.
 - `php examples/funds.php` produced 2790/3010 available CHIP units, no remaining holds, and passed journal reconstruction. These are 1395/1505 whole chips. The provider is a local fake.
 - An actual Octane deployment and the cross-package PostgreSQL integration are not covered by this standalone gate.
 - No migrations, version changes or publication.
@@ -59,3 +59,13 @@ Closure tests cover active funds, unfinished history and terminal profiles.
 The PostgreSQL suite also checks publication order with independent writers
 for one owner across multiple assets. See the integration project's
 `docs/PLAYER-READS.md` for the index comparison and concurrency evidence.
+
+## Closure and delivery
+
+The standalone suite rejects closure with an outstanding top-up, an
+unresolved withdrawal, an open hold or unreturned withdrawable funds.
+It exercises late confirmation, reversal, replay and explicit archival of
+non-withdrawable points. These tests also verify that new journal postings
+cannot create an inaccessible balance after closure. A repeated delivery
+failure leaves a pending operation with bounded retry frequency. Separate
+PostgreSQL tests exercise independent processes and database rollbacks.

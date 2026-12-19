@@ -15,6 +15,29 @@ use PHPUnit\Framework\TestCase;
 
 final class ProviderRecoveryTest extends TestCase
 {
+    public function testDeliveryErrorsAreDistinguishableAndNeverRefundAnUnknownWithdrawal(): void
+    {
+        $events = ['unavailable' => 'provider-unavailable', 'timeout-after' => 'provider-outcome-unknown',
+            'malformed-after' => 'provider-response-rejected'];
+        foreach ($events as $mode => $event) {
+            $s = new TransferScenario();
+            $p = $s->players;
+            $p->credit($p->alice);
+            $request = $s->request();
+            $s->provider->behavior = $mode;
+            $s->funds->withdraw($request, $s->provider);
+            self::assertSame(TransferStatus::Pending, $s->worker->dispatch($request->id)->status);
+            self::assertSame([$event], array_column($p->store->scan(RecordKind::Reconciliation), 'event'));
+            self::assertSame(3000, $p->accounts->balance($p->alice, $p->chip)->reservedForWithdrawal->units);
+            $p->clock->timestamp += 30;
+            $s->provider->behavior = 'success';
+            self::assertSame(TransferStatus::Succeeded, $s->worker->dispatch($request->id)->status);
+            self::assertSame(1, $s->provider->effects);
+            self::assertSame(0, $p->accounts->balance($p->alice, $p->chip)->reservedForWithdrawal->units);
+            self::assertSame(0, $p->accounts->balance($p->alice, $p->chip)->available->units);
+        }
+    }
+
     public function testTimeoutAfterExecutionRemainsPendingThenReconcilesWithoutASecondTransfer(): void
     {
         $scenario = new TransferScenario(false);

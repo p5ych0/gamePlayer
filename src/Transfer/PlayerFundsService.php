@@ -55,7 +55,10 @@ final readonly class PlayerFundsService implements PlayerFunds
 
     private function intent(TransferRequest $request, Direction $direction): OperationReceipt
     {
-        $this->assets->require($request->amount->asset);
+        $asset = $this->assets->require($request->amount->asset);
+        if ($direction === Direction::Withdrawal && !$asset->withdrawable) {
+            throw new DomainException('This asset cannot be withdrawn.');
+        }
 
         return $this->store->transaction()->run(function () use ($request, $direction): OperationReceipt {
             $this->accounts->lock([$request->player], $request->amount->asset, true);
