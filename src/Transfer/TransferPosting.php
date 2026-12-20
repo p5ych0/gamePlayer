@@ -20,11 +20,24 @@ final readonly class TransferPosting
 
     public function hold(TransferRequest $request): LedgerReceipt
     {
-        return $this->post($request, 'withdrawal-hold', [new LedgerLine($request->player, Bucket::Available, -$request->amount->units),
-            new LedgerLine($request->player, Bucket::Withdrawal, $request->amount->units)]);
+        return $this->book->post(self::holdEntry($request, $this->clock->now()));
     }
 
     public function finish(TransferResult $result): ?LedgerReceipt
+    {
+        $entry = self::finishEntry($result, $this->clock->now());
+
+        return $entry === null ? null : $this->book->post($entry);
+    }
+
+    /** The restore audit and live posting path must agree on identity, owner, asset and exact lines. */
+    public static function holdEntry(TransferRequest $request, int $timestamp): JournalEntry
+    {
+        return self::entry($request, 'withdrawal-hold', $timestamp, [new LedgerLine($request->player, Bucket::Available, -$request->amount->units),
+            new LedgerLine($request->player, Bucket::Withdrawal, $request->amount->units)]);
+    }
+
+    public static function finishEntry(TransferResult $result, int $timestamp): ?JournalEntry
     {
         $request = $result->request;
         if ($result->status === TransferStatus::Pending || ($result->direction === Direction::TopUp && $result->status === TransferStatus::Failed)) {
@@ -37,14 +50,14 @@ final readonly class TransferPosting
             default => [new LedgerLine($request->player, Bucket::Withdrawal, -$units), new LedgerLine($request->player, Bucket::Available, $units)],
         };
 
-        return $this->post($request, $result->direction->value . '-' . $result->status->value, $lines);
+        return self::entry($request, $result->direction->value . '-' . $result->status->value, $timestamp, $lines);
     }
 
-    private function post(TransferRequest $request, string $type, array $lines): LedgerReceipt
+    private static function entry(TransferRequest $request, string $type, int $timestamp, array $lines): JournalEntry
     {
         $id = new OperationId('transfer-' . $type . '-' . hash('sha256', $request->id->value));
 
-        return $this->book->post(new JournalEntry($id, $request->amount->asset, $type, $this->clock->now(), $lines,
-            ['operation_id' => $request->id->value, 'provider_id' => $request->providerId]));
+        return new JournalEntry($id, $request->amount->asset, $type, $timestamp, $lines,
+            ['operation_id' => $request->id->value, 'provider_id' => $request->providerId]);
     }
 }

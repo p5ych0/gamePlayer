@@ -1,5 +1,11 @@
 # Ledger reconstruction and reconciliation
 
+Each stored journal key must match the embedded string ID exactly. The unique
+keys therefore enforce unique entry IDs even for decimal strings. Sequence
+numbers must be distinct positive integers. Gaps from rollbacks or other history
+events are valid. A mismatch stops reconstruction without changing the store.
+This checks internal consistency, not authenticity against an external backup.
+
 Reconstruction validates the immutable journal fingerprints in sequence order. Each
 posting first accumulates and validates all affected accounts in a temporary map,
 then applies those accounts in place to the reconstruction. Untouched accounts are
