@@ -24,7 +24,7 @@ final readonly class ReservationIndex
 
     public function claim(PlayRequest $request): void
     {
-        $keys = $this->keys($request);
+        $keys = self::keys($request);
         $this->store->lock(RecordKind::ReserveIndex, $keys);
         foreach ($keys as $key) {
             $existing = $this->store->read(RecordKind::ReserveIndex, $key);
@@ -40,7 +40,7 @@ final readonly class ReservationIndex
         }
     }
 
-    private function keys(PlayRequest $request): array
+    public static function keys(PlayRequest $request): array
     {
         $identity = [$request->engine->engineId, $request->engine->instanceId];
         $values = [['participation', $request->participation->value], ['player', $request->player->value, $request->role->value]];

@@ -58,7 +58,8 @@ final readonly class TransferFinalizer
                 return $operation->receipt();
             }
             if ($result->providerRef !== null) {
-                $claims->claim('provider-reference', [$request->providerId, $result->providerRef], $request->fingerprint($result->direction));
+                $reference = new ProviderReference($request, $result->direction, $result->providerRef);
+                $claims->claim(ProviderReference::SCOPE, $reference->identity, $reference->fingerprint);
             }
 
             return $this->apply($operation, $result);

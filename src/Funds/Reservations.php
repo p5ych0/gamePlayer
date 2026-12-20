@@ -105,12 +105,17 @@ final readonly class Reservations
 
     private function move(PlayRequest $request, Bucket $from, Bucket $to, string $kind): LedgerReceipt
     {
+        return $this->book->post(self::movement($request, $from, $to, $kind, $this->clock->now()));
+    }
+
+    public static function movement(PlayRequest $request, Bucket $from, Bucket $to, string $kind, int $timestamp): JournalEntry
+    {
         $id = new OperationId($kind . '-' . hash('sha256', $request->id->value));
 
-        return $this->book->post(new JournalEntry($id, $request->amount->asset, $kind, $this->clock->now(),
+        return new JournalEntry($id, $request->amount->asset, $kind, $timestamp,
             [new LedgerLine($request->player, $from, -$request->amount->units), new LedgerLine($request->player, $to, $request->amount->units)],
             ['reservation_id' => $request->id->value, 'engine_id' => $request->engine->engineId,
-                'instance_id' => $request->engine->instanceId, 'participation_id' => $request->participation->value]));
+                'instance_id' => $request->engine->instanceId, 'participation_id' => $request->participation->value]);
     }
 
     private function requireSame(Reservation $reserve, PlayRequest $request): void

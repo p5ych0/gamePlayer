@@ -38,7 +38,7 @@ final readonly class Settlements
             }
             $active = $this->reserves->activeMatch($settlement->engine, $settlement->matchId);
             (new SettlementValidation())->require($settlement, $active);
-            $entries = $this->post($settlement, $key);
+            $entries = $this->post($settlement);
             foreach ($active as $reserve) {
                 $entryId = $entries[$reserve->request->amount->asset->value];
                 $this->reserves->save(new Reservation($reserve->request, ReservationState::Settled, $settlement->matchId,
@@ -70,8 +70,19 @@ final readonly class Settlements
         $this->store->lock(RecordKind::Profile, array_unique($owners));
     }
 
-    private function post(MatchSettlement $settlement, string $key): array
+    private function post(MatchSettlement $settlement): array
     {
+        $entries = [];
+        foreach (self::postings($settlement, $this->clock->now()) as $asset => $posting) {
+            $entries[$asset] = $this->book->post($posting)->entryId->value;
+        }
+
+        return $entries;
+    }
+
+    public static function postings(MatchSettlement $settlement, int $postedAt): array
+    {
+        $key = $settlement->engine->matchKey($settlement->matchId);
         $groups = [];
         foreach ($settlement->payouts as $payout) {
             $asset = $payout->initial->asset->value;
@@ -80,13 +91,11 @@ final readonly class Settlements
                 $groups[$asset][] = new LedgerLine($payout->player, Bucket::Available, $payout->returned->units);
             }
         }
-        $postedAt = $this->clock->now();
         $entries = [];
         foreach ($groups as $asset => $lines) {
             $id = new OperationId('settlement-' . hash('sha256', $key . ':' . $asset));
-            $entry = $this->book->post(new JournalEntry($id, new AssetId((string) $asset), 'settlement', $postedAt, $lines,
-                ['engine_id' => $settlement->engine->engineId, 'instance_id' => $settlement->engine->instanceId, 'match_id' => $settlement->matchId]));
-            $entries[$asset] = $entry->entryId->value;
+            $entries[$asset] = new JournalEntry($id, new AssetId((string) $asset), 'settlement', $postedAt, $lines,
+                ['engine_id' => $settlement->engine->engineId, 'instance_id' => $settlement->engine->instanceId, 'match_id' => $settlement->matchId]);
         }
 
         return $entries;

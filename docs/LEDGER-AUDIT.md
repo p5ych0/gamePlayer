@@ -19,6 +19,13 @@ back; callers must reconcile outside their write transaction. MVCC permits ordin
 writers while the audit is reading. MemoryStore keeps the execution owner and
 rejects writes inside its snapshot. Errors do not turn into automatic retries.
 
+A store implementing `OrderedJournalSource` can supply records in strictly
+increasing sequence order under the snapshot. The verifier checks keys and
+order while streaming and retains the reconstructed account map. Other stores
+use the existing scan and sort. The explicit `rebuild()` API remains available
+for callers that need the complete projection. A store must expose every
+journal record exactly once, including malformed records, or fail the read.
+
 In the same snapshot, LedgerAudit::verify sums only pending top-ups per
 asset with checked integer arithmetic. Both the scan and SQL projection
 reject missing or unknown transfer statuses and directions. Journal overflow

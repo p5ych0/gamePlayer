@@ -52,23 +52,13 @@ final readonly class GameHistory
             if ($record['finish'] !== null) {
                 return;
             }
-            $this->validateFinish($start, $finish);
+            $finish->requireMatches($start);
+            if ($start->buyIn !== null) {
+                $this->validatePaidResult($start, $finish);
+            }
             $record['finish'] = $finish->toArray();
             $this->store->replace(RecordKind::Game, $start->key(), $record);
         });
-    }
-
-    private function validateFinish(GameStart $start, GameFinish $finish): void
-    {
-        if ($finish->finishedAt < $start->startedAt || (($start->buyIn === null) !== ($finish->returned === null))
-            || $start->buyIn?->asset->value !== $finish->returned?->asset->value
-            || ($start->buyIn === null && $finish->ledgerEntries !== [])
-        ) {
-            throw new DomainException('Game result timeline or financial mode differs from its start.');
-        }
-        if ($start->buyIn !== null) {
-            $this->validatePaidResult($start, $finish);
-        }
     }
 
     private function validateStart(GameStart $start): void
